@@ -443,7 +443,7 @@ func (p *Project) ReadSourceCode() {
 
 	p.entityData = p.entityData[:0]
 	p.entityDataMap = make(map[string]*codegen.GeneratedType)
-	slog.Info("Reading through project code to find bindable data...")
+	slog.Debug("Reading through project code to find bindable data...")
 	kaijuRoot, err := os.OpenRoot(filepath.Join(p.fileSystem.Name(), "kaiju"))
 	if err != nil {
 		slog.Error("Failed to read the kaiju source code folder for the project", "error", err)

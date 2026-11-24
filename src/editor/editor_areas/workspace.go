@@ -237,15 +237,17 @@ func (a *Area) updateArea(wm *WorkspaceManager, deltaTime float64, posx, posy, w
 			if mp.X() >= posx && mp.Y() >= posy && mp.X() <= posx+width && mp.Y() <= posy+height {
 				// we maintain the old focus and current focus as instance varaibles
 				// for use with other editor/ui stuff later
-				wm.previousFocused = wm.focused
-				wm.focused = a
-				if wm.previousFocused != nil {
-					wm.previousFocused.focused = false
-					wm.previousFocused.blurInterface(wm)
-				}
-				if wm.focused != nil {
-					wm.focused.focused = true
-					wm.focused.focusInterface(wm)
+				if wm.focused != a {
+					wm.previousFocused = wm.focused
+					if wm.previousFocused != nil {
+						wm.previousFocused.focused = false
+						wm.previousFocused.blurInterface(wm)
+					}
+					wm.focused = a
+					if wm.focused != nil {
+						wm.focused.focused = true
+						wm.focused.focusInterface(wm)
+					}
 				}
 			}
 		}
@@ -271,7 +273,7 @@ func (a *Area) updateArea(wm *WorkspaceManager, deltaTime float64, posx, posy, w
 			// We recurse into children. The cumulative position and size here
 			// are computed based on the area's ratio
 			a.childA.updateArea(wm, deltaTime, posx, posy, split, height, gutterThick, nearby)
-			a.childB.updateArea(wm, deltaTime, split, posy, width-split, height, gutterThick, nearby)
+			a.childB.updateArea(wm, deltaTime, posx+split, posy, width-split, height, gutterThick, nearby)
 		case SplitVertical:
 			split := height * a.ratio
 			wm.constrainArea(a)
@@ -282,7 +284,7 @@ func (a *Area) updateArea(wm *WorkspaceManager, deltaTime float64, posx, posy, w
 				}
 			}
 			a.childA.updateArea(wm, deltaTime, posx, posy, width, split, gutterThick, nearby)
-			a.childB.updateArea(wm, deltaTime, posx, split, width, height-split, gutterThick, nearby)
+			a.childB.updateArea(wm, deltaTime, posx, posy+split, width, height-split, gutterThick, nearby)
 		}
 	}
 }

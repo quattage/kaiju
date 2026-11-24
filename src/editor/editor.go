@@ -35,6 +35,7 @@ import (
 	_ "kaijuengine.com/editor/editor_areas/content_browser"
 	_ "kaijuengine.com/editor/editor_areas/example"
 	_ "kaijuengine.com/editor/editor_areas/fallback"
+	_ "kaijuengine.com/editor/editor_areas/icon_viewer"
 	_ "kaijuengine.com/editor/editor_areas/loading_screen"
 	"kaijuengine.com/editor/editor_areas/splash_screen"
 	_ "kaijuengine.com/editor/editor_areas/stage_view"
@@ -49,8 +50,9 @@ import (
 // will supply interface functions that are needed to the systems that it holds
 // internally.
 type Editor struct {
-	host           *engine.Host
-	settings       editor_settings.Settings
+	host     *engine.Host
+	settings editor_settings.Settings
+
 	theme          editor_settings.WorkspaceTheme
 	project        project.Project
 	history        memento.History

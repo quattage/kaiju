@@ -230,3 +230,10 @@ button.tableSectionButton:hover {
     background-color: transparent;
     border: 3px solid red;
 }
+
+.icon {
+    font-weight: normal;
+    font-style: normal;
+    font-family: "KaijuIcons-Regular";
+    font-size: 1em;
+}

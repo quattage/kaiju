@@ -61,6 +61,7 @@ type WorkspaceTheme struct {
 	ColorConsoleInfo  matrix.Color
 	ColorConsoleWarn  matrix.Color
 	ColorConsoleError matrix.Color
+	ColorConsoleEcho  matrix.Color
 }
 
 func (wt *WorkspaceTheme) setDefaults() {
@@ -82,6 +83,7 @@ func (wt *WorkspaceTheme) setDefaults() {
 	wt.ColorConsoleInfo = matrix.NewColor8(152, 192, 128, 255).AsColor()
 	wt.ColorConsoleWarn = matrix.NewColor8(219, 188, 127, 255).AsColor()
 	wt.ColorConsoleError = matrix.NewColor8(230, 70, 80, 255).AsColor()
+	wt.ColorConsoleEcho = matrix.NewColor8(56, 150, 179, 255).AsColor()
 }
 
 // MarkThemeCSSDirty discards the current theme style sheet so that it can be

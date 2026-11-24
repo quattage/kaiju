@@ -2,10 +2,12 @@ package common
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -176,7 +178,7 @@ func (m *Codepoints) add(name string) (rune, bool, error) {
 	return code, true, nil
 }
 
-func newManifest(path string, overwrite bool) (*Codepoints, error) {
+func MakeManifest(path string, overwrite bool) (*Codepoints, error) {
 	path = filepath.Join(path, "codepoints.json")
 	m := &Codepoints{
 		contents:   make(map[string]rune),
@@ -260,7 +262,7 @@ func (m *Codepoints) MakeCharset(iconDir string) error {
 }
 
 func GenerateTTFFromSVGs(directory string, fontName string, writeCharset bool) error {
-	manif, err := newManifest(directory, true)
+	manif, err := MakeManifest(directory, true)
 	if err != nil {
 		return err
 	}
@@ -303,5 +305,56 @@ func GenerateSDFAtlasFromSVGs(directory string) error {
 	GenerateSDFAtlasFromTTF(filepath.Join(directory, "TempIcons"))
 	os.Remove(filepath.Join(directory, "TempIcons.ttf"))
 	os.Remove(filepath.Join(directory, "charset.txt"))
+	return nil
+}
+
+type atlasBinding struct {
+	codepoint rune
+	name      string
+}
+
+func GenerateHTMLViewForAtlas(fontPath string, outputDir string) error {
+	filename := filepath.Base(fontPath)
+	extension := filepath.Ext(fontPath)
+	rawname := filename[:len(filename)-len(extension)]
+	data, err := os.ReadFile(fontPath + ".bin")
+	if err != nil {
+		return err
+	}
+	reader := bytes.NewReader(data)
+	var count uint32
+	if err := binary.Read(reader, binary.LittleEndian, &count); err != nil {
+		return err
+	}
+	if _, err := reader.Seek(32, io.SeekCurrent); err != nil {
+		return err
+	}
+	bindings := make([]atlasBinding, 0, count)
+	for x := uint32(0); x < count; x++ {
+		var codepoint uint32
+		if err := binary.Read(reader, binary.LittleEndian, &codepoint); err != nil {
+			return errors.Join(fmt.Errorf("Failed while reading codepoint from font bin at index %d - ", x), err)
+		}
+		name := ""
+		bindings = append(bindings, atlasBinding{rune(codepoint), name})
+		if _, err := reader.Seek(36, io.SeekCurrent); err != nil {
+			return err
+		}
+	}
+	slog.Info(fmt.Sprintf("Extracted %d codepoints from %s", len(bindings), rawname+".bin"))
+	var out strings.Builder
+	fmt.Fprint(&out, "<!-- This atlas view was generated automatically -->\n<!DOCTYPE html>\n<html>\n\t<head>\n\t<style>\n\t\t.icon {")
+	fmt.Fprintf(&out, "\n\t\t\tfont-size:3em;\n\t\t\tfont-family:\"%s\";\n\t\t}\n\t</style>\n\t</head>\n\t<body>", rawname)
+	for _, b := range bindings {
+		// the bin file never encodes the name of the glyph. oops
+		fmt.Fprintf(&out, "\n\t\t<div><span class=\"icon\">&#x%X</span><span>U+%04X</span></div>", b.codepoint, b.codepoint)
+	}
+	fmt.Fprint(&out, "\n\t</body>\n</html>")
+	outputName := strings.ReplaceAll(rawname, "-", "_")
+	outputName = strings.ToLower(outputName) + "_atlas_view.html"
+	if err := os.WriteFile(filepath.Join(outputDir, outputName), []byte(out.String()), 0644); err != nil {
+		return err
+	}
+	slog.Info(fmt.Sprintf("Wrote atlas view '%s'", outputName))
 	return nil
 }

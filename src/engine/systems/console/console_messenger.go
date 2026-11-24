@@ -8,23 +8,23 @@ import (
 	"kaijuengine.com/engine/systems/logging"
 )
 
-type logLevel uint8
+type LogLevel uint8
 
 const (
-	LogLevelInfo logLevel = iota
+	LogLevelInfo LogLevel = iota
 	LogLevelWarn
 	LogLevelError
 	LogLevelDebug
 )
 
-type logEntry struct {
-	Level   logLevel
+type LogEntry struct {
+	Level   LogLevel
 	Time    string
 	Message string
 	Trace   []string
 }
 
-func (c *Console) MessageAt(index int) *logEntry {
+func (c *Console) MessageAt(index int) *LogEntry {
 	return &c.messages[index]
 }
 
@@ -47,10 +47,38 @@ func (c *Console) SetSize(size uint16) {
 	}
 }
 
-func (c *Console) ParseNewLogMessage(lvl logLevel, input string) {
+// AssignMessenger allows API users to define a custom behaviour for how a
+// console log message gets tokenized/split into individual parts. Pass nil
+// to use the default messenger
+func (c *Console) AssignMessenger(messenger func(lvl LogLevel, input string) *LogEntry) {
+	c.messenger = messenger
+}
+
+func (c *Console) ParseNewLogMessage(lvl LogLevel, input string) {
+	c.mutex.Lock()
+	if c.scrollback < 1 {
+		c.scrollback = 4096
+	}
+	if c.messenger == nil {
+		c.messenger = defaultMessenger
+	}
+	entry := c.messenger(lvl, input)
+	c.messages = append(c.messages, *entry)
+	if len(c.messages) > int(c.scrollback) {
+		c.messages = c.messages[len(c.messages)-int(c.scrollback):]
+	}
+	c.mutex.Unlock()
+	c.evt.Execute(entry.Message)
+}
+
+// defaultMessenger describes the default tokenization processor that is used
+// by consoles when an input string is provided. This code splits the input
+// string into its time, its message contents, and its log level clarifier, and
+// writes/returns a new logEntry describing the tokenized version.
+func defaultMessenger(lvl LogLevel, input string) *LogEntry {
 
 	if len(input) <= 0 {
-		return
+		return nil
 	}
 
 	var fields []string
@@ -58,7 +86,6 @@ func (c *Console) ParseNewLogMessage(lvl logLevel, input string) {
 	var quoted bool
 	var escaped bool
 
-	c.mutex.Lock()
 	for _, r := range input {
 		if escaped {
 			working.WriteRune(r)
@@ -88,7 +115,7 @@ func (c *Console) ParseNewLogMessage(lvl logLevel, input string) {
 		fields = append(fields, working.String())
 	}
 
-	entry := &logEntry{}
+	entry := &LogEntry{}
 	var varargs strings.Builder
 
 	for _, field := range fields {
@@ -114,7 +141,11 @@ func (c *Console) ParseNewLogMessage(lvl logLevel, input string) {
 				entry.Level = lvl
 			}
 		case "msg":
-			entry.Message = value
+			if after, ok0 := strings.CutPrefix(value, "$ECH"); ok0 {
+				entry.Message = after
+			} else {
+				entry.Message = value
+			}
 		default:
 			if varargs.Len() > 0 {
 				varargs.WriteString(", ")
@@ -126,10 +157,5 @@ func (c *Console) ParseNewLogMessage(lvl logLevel, input string) {
 	if varargs.Len() > 0 {
 		entry.Message += " [" + strings.TrimSpace(varargs.String()) + "]"
 	}
-	c.messages = append(c.messages, *entry)
-	if len(c.messages) > int(c.scrollback) {
-		c.messages = c.messages[len(c.messages)-int(c.scrollback):]
-	}
-	c.mutex.Unlock()
-	c.evt.Execute(entry.Message)
+	return entry
 }

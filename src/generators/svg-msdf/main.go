@@ -18,4 +18,7 @@ func main() {
 	if err := os.Rename("../icons/out/TempIcons.bin", filepath.Join(outputDir, "KaijuIcons-Regular.bin")); err != nil {
 		panic(err)
 	}
+	if err := common.GenerateHTMLViewForAtlas("./editor/editor_embedded_content/editor_content/fonts/KaijuIcons-Regular", "./editor/editor_embedded_content/editor_content/ui"); err != nil {
+		panic(err)
+	}
 }

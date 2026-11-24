@@ -36,14 +36,12 @@ func (EditorGame) ContentDatabase() (assets.Database, error) {
 
 func (EditorGame) Launch(host *engine.Host) {
 	defer tracing.NewRegion("EditorGame.Launch").End()
+	console.For(host)
 	slog.Info("Launching Editor")
 	ed := &Editor{
 		host:                   host,
 		sessionDisabledPlugins: map[string]struct{}{},
 	}
-	// make sure the console is subscribed early so the user can scroll up
-	// to view early slogs
-	console.For(ed.host)
 	ed.host.SetGame(ed)
 	if err := ed.settings.Load(); err != nil {
 		slog.Error("failed to load the settings for the editor", "error", err)
