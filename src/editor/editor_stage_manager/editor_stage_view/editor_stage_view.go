@@ -18,6 +18,7 @@ import (
 	"kaijuengine.com/editor/project"
 	"kaijuengine.com/engine"
 	"kaijuengine.com/engine/assets"
+	"kaijuengine.com/engine/cameras"
 	"kaijuengine.com/matrix"
 	"kaijuengine.com/platform/hid"
 	"kaijuengine.com/platform/profiler/tracing"
@@ -149,7 +150,7 @@ func (v *StageView) Initialize(host *engine.Host, ed EditorStageViewWorkspaceInt
 	v.vertexSnap.Initialize(host, v, &v.transformMan)
 	v.selectTool.Init(host, v)
 	v.stagePicking.Initialize(v)
-	v.createViewportGrid()
+	v.setupGrid()
 	v.applyGridVisibility()
 	v.setupCamera(ed)
 	v.setupStageViewports(&ed.Settings().EditorCamera)
@@ -212,6 +213,7 @@ func (v *StageView) Update(deltaTime float64, proj *project.Project) bool {
 	defer tracing.NewRegion("StageView.Update").End()
 	v.syncStageViewport()
 	v.syncCameraPreview()
+	v.syncGrid(v.camera.Camera())
 	v.stagePicking.Update()
 	v.gridTransform.ResetDirty()
 	if v.toolOwner != nil && v.host.Window.Keyboard.KeyDown(hid.KeyboardKeyEscape) {
@@ -317,38 +319,60 @@ func (v *StageView) updateGridPosition() {
 	}
 }
 
-func (v *StageView) createViewportGrid() {
-	defer tracing.NewRegion("StageView.createViewportGrid").End()
-	const gridCount = 100
-	const halfGridCount = gridCount / 2
+func (v *StageView) setupGrid() {
+	defer tracing.NewRegion("StageView.setupGrid").End()
 	material, err := v.host.MaterialCache().Material(assets.MaterialDefinitionGrid)
 	if err != nil {
-		slog.Error("failed to load the grid material", "error", err)
+		slog.Error("failed to load grid material", "error", err)
 		return
 	}
-	points := make([]matrix.Vec3, 0, gridCount*4)
-	for i := -halfGridCount; i <= halfGridCount; i++ {
-		fi := float32(i)
-		points = append(points, matrix.NewVec3(fi, 0, -halfGridCount))
-		points = append(points, matrix.NewVec3(fi, 0, halfGridCount))
-		points = append(points, matrix.NewVec3(-halfGridCount, 0, fi))
-		points = append(points, matrix.NewVec3(halfGridCount, 0, fi))
-	}
-	grid := rendering.NewMeshGrid(v.host.MeshCache(), "viewport_grid",
-		points, matrix.Color{0.5, 0.5, 0.5, 1})
+	sd := shader_data_registry.Create("grid")
 	v.gridTransform.Initialize(v.host.WorkGroup())
-	sd := shader_data_registry.Create(material.Shader.DrawInstanceDataName())
 	v.gridShader = sd.(*shader_data_registry.ShaderDataGrid)
-	v.gridShader.Color = matrix.NewColor(0.5, 0.5, 0.5, 1)
+	// hardcoded grid colors passed to the shader
+	v.gridShader.Colors = [4]matrix.Color{
+		matrix.NewColor8(143, 153, 152, 128).AsColor(), // grid
+		matrix.NewColor8(239, 40, 90, 185).AsColor(),   // X
+		matrix.NewColor8(113, 239, 67, 185).AsColor(),  // Y
+		matrix.NewColor8(32, 21, 239, 185).AsColor(),   // Z
+	}
+	// ^^ best to move these to the settings or theme at some point
+	grid := rendering.NewEmptyMesh(v.host.MeshCache(), "viewport_grid", v.gridShader.VertexCount(), true)
 	v.host.Drawings.AddDrawing(rendering.Drawing{
 		Material:   material,
 		Mesh:       grid,
 		ShaderData: v.gridShader,
 		Transform:  &v.gridTransform,
 		Layer:      rendering.RenderLayerEditor,
-		ViewCuller: &v.host.Cameras.Primary,
+		ViewCuller: nil,
 	})
+
 	v.gridTransform.ResetDirty()
+}
+
+func (v *StageView) syncGrid(cam cameras.Camera) {
+	defer tracing.NewRegion("StageView.syncGridShader")
+	if v.gridShader == nil {
+		return
+	}
+	var dist float32
+	if cam.IsOrthographic() {
+		proj := cam.Projection()
+		v.gridShader.ClipRect = matrix.Vec4{
+			4.0 / proj.At(0, 0),
+			4.0 / proj.At(1, 1),
+			0, 0,
+		}
+		dist = 3
+	} else {
+		v.gridShader.FarClip = cam.FarPlane()
+		v.gridShader.ClipRect = matrix.Vec4{v.gridShader.FarClip, v.gridShader.FarClip, 0, 0}
+		height := matrix.Abs(cam.Position().Y())
+		forward := matrix.Abs(cam.Forward().Y())
+		intersect := height / max(forward, 1e-6)
+		dist = matrix.Lerp(intersect, height, 1-forward)
+	}
+	v.gridShader.CalculateLevel(dist)
 }
 
 func (v *StageView) setupCamera(ed EditorStageViewWorkspaceInterface) {
@@ -358,11 +382,9 @@ func (v *StageView) setupCamera(ed EditorStageViewWorkspaceInterface) {
 		switch mode {
 		case editor_controls.EditorCameraMode3d:
 			// Identity matrix is fine
-			v.gridShader.Color.SetA(1)
 			v.gridTransform.SetRotation(matrix.Vec3Zero())
 			pjs.EditorSettings.CameraMode = editor_controls.EditorCameraMode3d
 		case editor_controls.EditorCameraMode2d:
-			v.gridShader.Color.SetA(0)
 			v.gridTransform.SetRotation(matrix.NewVec3(90, 0, 0))
 			pjs.EditorSettings.CameraMode = editor_controls.EditorCameraMode2d
 		}

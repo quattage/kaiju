@@ -418,12 +418,12 @@ func (g *GPUDevice) writeDrawingDescriptors(material *Material, groups []DrawIns
 					}
 				}
 			}
-			for k := range state.boundBuffers {
-				buf := &state.boundBuffers[k]
-				if buf.size > 0 {
-					batch.addBuffer(ds, uint32(buf.bindingId), vulkan_const.DescriptorTypeStorageBuffer,
-						bufferInfo(vk.Buffer(buf.buffers[frame].Handle), vk.DeviceSize(buf.size)))
-				}
+		}
+		for k := range state.boundBuffers {
+			buf := &state.boundBuffers[k]
+			if buf.size > 0 {
+				batch.addBuffer(ds, uint32(buf.bindingId), vulkan_const.DescriptorTypeStorageBuffer,
+					bufferInfo(vk.Buffer(buf.buffers[frame].Handle), vk.DeviceSize(buf.size)))
 			}
 		}
 	}

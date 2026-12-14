@@ -713,6 +713,33 @@ func NewMeshOffsetQuad(cache *MeshCache, key string, sideOffsets matrix.Vec4) *M
 	}
 }
 
+// Generates a mesh with nothing but an arbitrary amount of zero vertices.
+// Useable as a pool of vertices to create meshes in shaders where
+// some arbitrary encoding can be performed using gl_VertexIndex
+func NewEmptyMesh(cache *MeshCache, key string, count uint32, max bool) *Mesh {
+	defer tracing.NewRegion("rendering.NewEmptyMesh").End()
+	if mesh, ok := cache.FindMesh(key); ok {
+		return mesh
+	}
+	var verts = make([]Vertex, count)
+	var indices = make([]uint32, count)
+	for x := uint32(0); x < count; x++ {
+		verts[x].Position = matrix.Vec3{0.0, 0.0, 0.0}
+		verts[x].Normal = matrix.Vec3{0.0, 0.0, 1.0}
+		indices[x] = x
+	}
+	// the resulting mesh will have its AABB created with an effectively infinite extents
+	// this is goofy but it's the easiest way to bypass draw instance view culling
+	if max {
+		if count < 2 {
+			panic("An empty mesh with less than two vertices cannot be maximized!")
+		}
+		verts[0].Position = matrix.Vec3{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}
+		verts[count-1].Position = matrix.Vec3{-math.MaxFloat32, -math.MaxFloat32, -math.MaxFloat32}
+	}
+	return cache.Mesh(key, verts, indices)
+}
+
 func NewMeshGrid(cache *MeshCache, key string, points []matrix.Vec3, vertColor matrix.Color) *Mesh {
 	defer tracing.NewRegion("rendering.NewMeshGrid").End()
 	if mesh, ok := cache.FindMesh(key); ok {
